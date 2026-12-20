@@ -122,7 +122,7 @@ def sql(q, *a):
     if len(a) == 1 and isinstance(a[0], tuple):
         a = a[0]
     conn = db.get_conn()
-    conn.execute(q, a)
+    conn.execute(q.replace("%s", "?"), a)
     conn.commit()
     conn.close()
 
