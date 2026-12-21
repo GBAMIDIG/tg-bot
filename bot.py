@@ -245,11 +245,11 @@ bot.setup_middleware(WorkingHoursMiddleware())
 def start(message):
     user_id = message.from_user.id
     state.pop(user_id, None)  # /start always fully cancels any stuck flow
-    db.upsert_user(user_id, message.from_user.username or "")
-    user = db.get_user(user_id)
-    if user and user["lang"]:
+    user = db.upsert_user(user_id, message.from_user.username or "")
+    lang = user["lang"] if user and user["lang"] else None
+    if lang:
         bot.send_message(
-            user_id, t("main_menu", user["lang"]), reply_markup=kb.main_menu_kb(user["lang"])
+            user_id, t("main_menu", lang), reply_markup=kb.main_menu_kb(lang)
         )
     else:
         bot.send_message(user_id, t("choose_lang", "en"), reply_markup=kb.lang_kb())
