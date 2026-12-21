@@ -40,13 +40,14 @@ def init_db():
 
 # ---------- users ----------
 def upsert_user(user_id, username):
-    # One atomic round-trip instead of SELECT + INSERT/UPDATE.
+    # One atomic round-trip; return the saved language for the /start handler.
     with get_conn() as conn:
-        conn.execute(
+        return conn.execute(
             "INSERT INTO users (user_id, username, created_at) VALUES (%s,%s,%s) "
-            "ON CONFLICT (user_id) DO UPDATE SET username=EXCLUDED.username",
+            "ON CONFLICT (user_id) DO UPDATE SET username=EXCLUDED.username "
+            "RETURNING lang",
             (user_id, username, _now().isoformat()),
-        )
+        ).fetchone()
 
 
 def set_lang(user_id, lang):
