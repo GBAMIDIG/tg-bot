@@ -13,6 +13,7 @@ import http.client
 import io
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import time
@@ -583,7 +584,7 @@ check(page.count("innerHTML") == 1 and "textContent" in page and "http://" not i
 evil = mkuser("en")
 db.upsert_user(evil, "<img src=x onerror=alert(1)>")
 bad_views = []
-params = {"order": f"%sid={oid_base}", "user": f"%sid={ur}"}
+params = {"order": f"?id={oid_base}", "user": f"?id={ur}"}
 for view in dashboard.VIEWS:
     code, hdr, data = web(f"/api/{view}{params.get(view, '')}", sid_only)
     try:
