@@ -30,6 +30,7 @@ from cryptography.fernet import Fernet  # noqa: E402
 TMP = tempfile.mkdtemp(prefix="vpnbot-test-")
 os.environ.update({
     "DB_PATH": os.path.join(TMP, "test.db"),
+    "BOT_TOKEN": "test-backup-token-for-offline-suite",
     "ENCRYPTION_KEY": Fernet.generate_key().decode(),
     "ALARM_MAX_PINGS": "1", "ALARM_INTERVAL_SECONDS": "1",
     "RATE_LIMIT_MAX": "100000",          # general tests send lots of messages
@@ -670,6 +671,26 @@ for s in B.bot.sent:
             unhandled.add(b.callback_data.split("_")[0])
 check(not unhandled, f"every button the bot ever showed has a handler -> {sorted(unhandled) or 'ok'}")
 
+# =================================================================== 12
+section("11. Full backup encryption and restore contents")
+backup_path = None
+try:
+    backup_path = backup_mod.make_backup_zip()
+    encrypted_bytes = open(backup_path, "rb").read()
+    check(b"test-backup-token-for-offline-suite" not in encrypted_bytes, "backup archive does not expose the bot token")
+    payload = backup_mod._archive_fernet().decrypt(encrypted_bytes)
+    with zipfile.ZipFile(io.BytesIO(payload)) as z:
+        names = set(z.namelist())
+        check("runtime/vpnbot.db" in names, "full backup contains the SQLite database")
+        check("runtime/environment.json" in names, "full backup contains encrypted runtime settings")
+        check("app/bot.py" in names and "app/restore_backup.py" in names, "full backup contains bot source and restore utility")
+        env = json.loads(z.read("runtime/environment.json"))
+        check(env.get("BOT_TOKEN") == "test-backup-token-for-offline-suite", "runtime secrets are inside the encrypted payload")
+finally:
+    if backup_path and os.path.exists(backup_path):
+        folder = os.path.dirname(backup_path)
+        os.remove(backup_path)
+        os.rmdir(folder)
 # =================================================================== result
 print("\n" + "=" * 60)
 print(f"{len(PASS)} passed, {len(FAIL)} failed")
