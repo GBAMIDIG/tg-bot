@@ -10,8 +10,12 @@ def _now():
 
 
 def get_conn():
-    conn = sqlite3.connect(DB_PATH)
+    # WAL keeps reads available during writes; busy_timeout handles overlapping updates.
+    conn = sqlite3.connect(DB_PATH, timeout=15, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=15000")
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA synchronous=NORMAL")
     return conn
 
 
@@ -89,6 +93,14 @@ def init_db():
         );
         """
     )
+    c.execute("PRAGMA journal_mode=WAL")
+    c.executescript("""
+        CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(user_id);
+        CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders(status, created_at);
+        CREATE INDEX IF NOT EXISTS idx_subscriptions_user_active ON subscriptions(user_id, active);
+        CREATE INDEX IF NOT EXISTS idx_subscriptions_end_active ON subscriptions(end_date, active);
+        CREATE INDEX IF NOT EXISTS idx_bans_user_active_until ON bans(user_id, active, until);
+    """)
     conn.commit()
 
     # Migration safety net: add any columns that don't exist yet on an
