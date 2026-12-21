@@ -105,7 +105,8 @@ def validate_init_data(init_data, bot_token, admin_id, max_age=3600, now=None):
 def _q(sql, *args):
     conn = db.get_conn()
     try:
-        return [dict(r) for r in conn.execute(sql, args).fetchall()]
+        # Dashboard queries use qmark placeholders; psycopg uses %s.
+        return [dict(r) for r in conn.execute(sql.replace("?", "%s"), args).fetchall()]
     finally:
         conn.close()
 
