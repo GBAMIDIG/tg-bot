@@ -63,7 +63,7 @@ def make_backup_zip(db_path=None):
                         continue
                     if filename.endswith(".session") or filename == "secret.key":
                         archive.write(path, str(Path("runtime") / rel.name))
-                    elif path.suffix in {".py", ".txt", ".md", ".json", ".yaml", ".yml", ".toml", ".ini"} or filename in {"Procfile", "Dockerfile"}:
+                    elif path.suffix in {".py", ".txt", ".md", ".json", ".yaml", ".yml", ".toml", ".ini", ".html", ".css", ".js", ".sql"} or filename in {"Procfile", "Dockerfile"}:
                         archive.write(path, str(Path("app") / rel))
 
         with open(plain_zip, "rb") as source:
