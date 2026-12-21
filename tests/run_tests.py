@@ -134,7 +134,7 @@ def past(minutes=5):
 
 def latest_order(uid):
     conn = db.get_conn()
-    r = conn.execute("SELECT * FROM orders WHERE user_id=%s ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
+    r = conn.execute("SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
     conn.close()
     return r
 
