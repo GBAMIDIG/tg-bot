@@ -93,15 +93,6 @@ def init_db():
         );
         """
     )
-    c.execute("PRAGMA journal_mode=WAL")
-    c.executescript("""
-        CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(user_id);
-        CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders(status, created_at);
-        CREATE INDEX IF NOT EXISTS idx_subscriptions_user_active ON subscriptions(user_id, active);
-        CREATE INDEX IF NOT EXISTS idx_subscriptions_end_active ON subscriptions(end_date, active);
-        CREATE INDEX IF NOT EXISTS idx_bans_user_active_until ON bans(user_id, active, until);
-    """)
-    conn.commit()
 
     # Migration safety net: add any columns that don't exist yet on an
     # already-created table, so old vpnbot.db files don't break on updates.
@@ -151,6 +142,15 @@ def init_db():
         for col_name, col_def in columns:
             if col_name not in existing:
                 c.execute(f"ALTER TABLE {table} ADD COLUMN {col_name} {col_def}")
+    conn.commit()
+    c.execute("PRAGMA journal_mode=WAL")
+    c.executescript("""
+        CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(user_id);
+        CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders(status, created_at);
+        CREATE INDEX IF NOT EXISTS idx_subscriptions_user_active ON subscriptions(user_id, active);
+        CREATE INDEX IF NOT EXISTS idx_subscriptions_end_active ON subscriptions(end_date, active);
+        CREATE INDEX IF NOT EXISTS idx_bans_user_active_until ON bans(user_id, active, until);
+    """)
     conn.commit()
     conn.close()
 
