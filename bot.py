@@ -1776,9 +1776,14 @@ def _send_backup(chat_id, automatic=False):
             bot.send_document(
                 chat_id,
                 f,
-                caption=("🗄 Automatic full backup" if automatic else "🗄 Full backup")
+                caption=(
+                    "🗄 Automatic full backup" if automatic else "🗄 Full backup"
+                )
                 + "\nEncrypted archive: database, source code, runtime settings, encryption key and session files. "
-                "Restore with restore_backup.py and the original BOT_TOKEN.", ignore_errors=True)
+                "Restore with restore_backup.py and the original BOT_TOKEN.",
+            )
+    finally:
+        shutil.rmtree(os.path.dirname(path), ignore_errors=True)
 
 
 @bot.message_handler(commands=["backup"])
