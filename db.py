@@ -20,7 +20,16 @@ def get_conn():
     url = os.getenv("DATABASE_URL")
     if not url:
         raise RuntimeError("DATABASE_URL is not set.")
-    return psycopg.connect(url, row_factory=dict_row)
+    return psycopg.connect(
+        url,
+        row_factory=dict_row,
+        connect_timeout=5,
+        keepalives=1,
+        keepalives_idle=30,
+        keepalives_interval=10,
+        keepalives_count=3,
+        application_name="gvpn-bot",
+    )
 
 
 def init_db():
@@ -31,15 +40,13 @@ def init_db():
 
 # ---------- users ----------
 def upsert_user(user_id, username):
+    # One atomic round-trip instead of SELECT + INSERT/UPDATE.
     with get_conn() as conn:
-        row = conn.execute("SELECT user_id FROM users WHERE user_id=%s", (user_id,)).fetchone()
-        if not row:
-            conn.execute(
-                "INSERT INTO users (user_id, username, created_at) VALUES (%s,%s,%s)",
-                (user_id, username, datetime.utcnow().isoformat()),
-            )
-        else:
-            conn.execute("UPDATE users SET username=%s WHERE user_id=%s", (username, user_id))
+        conn.execute(
+            "INSERT INTO users (user_id, username, created_at) VALUES (%s,%s,%s) "
+            "ON CONFLICT (user_id) DO UPDATE SET username=EXCLUDED.username",
+            (user_id, username, _now().isoformat()),
+        )
 
 
 def set_lang(user_id, lang):
