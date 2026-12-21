@@ -13,6 +13,7 @@ import http.client
 import io
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import time
@@ -30,6 +31,7 @@ from cryptography.fernet import Fernet  # noqa: E402
 TMP = tempfile.mkdtemp(prefix="vpnbot-test-")
 os.environ.update({
     "DB_PATH": os.path.join(TMP, "test.db"),
+    "BOT_TOKEN": "test-backup-token-for-offline-suite",
     "ENCRYPTION_KEY": Fernet.generate_key().decode(),
     "ALARM_MAX_PINGS": "1", "ALARM_INTERVAL_SECONDS": "1",
     "RATE_LIMIT_MAX": "100000",          # general tests send lots of messages
@@ -122,7 +124,7 @@ def sql(q, *a):
     if len(a) == 1 and isinstance(a[0], tuple):
         a = a[0]
     conn = db.get_conn()
-    conn.execute(q, a)
+    conn.execute(q.replace("%s", "?"), a)
     conn.commit()
     conn.close()
 
@@ -133,7 +135,7 @@ def past(minutes=5):
 
 def latest_order(uid):
     conn = db.get_conn()
-    r = conn.execute("SELECT * FROM orders WHERE user_id=%s ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
+    r = conn.execute("SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
     conn.close()
     return r
 
@@ -565,14 +567,14 @@ def web(path, cookie=None, method="GET", body=None, headers=None):
 check(web("/")[0] == 200 and b"Admin only" in web("/")[2], "the home page is locked without a session")
 check(web("/api/summary")[0] == 401, "API refuses requests without a session")
 check(web("/receipt/1")[0] == 401, "receipts are protected too")
-check(web("/login%st=guess")[0] == 403, "a wrong login token is refused")
+check(web("/login?t=guess")[0] == 403, "a wrong login token is refused")
 mark(); say(ADMIN, "/dashboard")
-link = [w for w in all_text(ADMIN).split() if "/login%st=" in w][0]
+link = [w for w in all_text(ADMIN).split() if "/login?t=" in w][0]
 token = link.split("t=")[1]
-code, hdr, _ = web(f"/login%st={token}")
+code, hdr, _ = web(f"/login?t={token}")
 cookie = hdr["Set-Cookie"].split(";")[0]
 check(code == 302 and "HttpOnly" in hdr["Set-Cookie"], "one-time link logs you in with an HttpOnly cookie")
-check(web(f"/login%st={token}")[0] == 403, "the one-time link can't be reused")
+check(web(f"/login?t={token}")[0] == 403, "the one-time link can't be reused")
 sid_only = cookie
 check(web("/", sid_only)[0] == 200 and b"Admin dashboard" in web("/", sid_only)[2], "dashboard page loads once logged in")
 page = open(os.path.join(ROOT, "dashboard.html"), encoding="utf-8").read()
@@ -582,7 +584,7 @@ check(page.count("innerHTML") == 1 and "textContent" in page and "http://" not i
 evil = mkuser("en")
 db.upsert_user(evil, "<img src=x onerror=alert(1)>")
 bad_views = []
-params = {"order": f"%sid={oid_base}", "user": f"%sid={ur}"}
+params = {"order": f"?id={oid_base}", "user": f"?id={ur}"}
 for view in dashboard.VIEWS:
     code, hdr, data = web(f"/api/{view}{params.get(view, '')}", sid_only)
     try:
@@ -626,8 +628,8 @@ check(code == 200 and "sid=" in hdr.get("Set-Cookie", ""), "Mini App endpoint is
 code, _, _ = web("/api/tgauth", method="POST", body=json.dumps({"initData": init_data(ADMIN + 5)}), headers={"Content-Type": "application/json"})
 check(code == 403, "…and refuses everyone else")
 for _ in range(12):
-    web("/login%st=bad")
-check(web("/login%st=bad")[0] == 429, "repeated bad logins get locked out")
+    web("/login?t=bad")
+check(web("/login?t=bad")[0] == 429, "repeated bad logins get locked out")
 srv.shutdown()
 
 # =================================================================== 11
@@ -670,6 +672,26 @@ for s in B.bot.sent:
             unhandled.add(b.callback_data.split("_")[0])
 check(not unhandled, f"every button the bot ever showed has a handler -> {sorted(unhandled) or 'ok'}")
 
+# =================================================================== 12
+section("11. Full backup encryption and restore contents")
+backup_path = None
+try:
+    backup_path = backup_mod.make_backup_zip()
+    encrypted_bytes = open(backup_path, "rb").read()
+    check(b"test-backup-token-for-offline-suite" not in encrypted_bytes, "backup archive does not expose the bot token")
+    payload = backup_mod._archive_fernet().decrypt(encrypted_bytes)
+    with zipfile.ZipFile(io.BytesIO(payload)) as z:
+        names = set(z.namelist())
+        check("runtime/vpnbot.db" in names, "full backup contains the SQLite database")
+        check("runtime/environment.json" in names, "full backup contains encrypted runtime settings")
+        check("app/bot.py" in names and "app/restore_backup.py" in names, "full backup contains bot source and restore utility")
+        env = json.loads(z.read("runtime/environment.json"))
+        check(env.get("BOT_TOKEN") == "test-backup-token-for-offline-suite", "runtime secrets are inside the encrypted payload")
+finally:
+    if backup_path and os.path.exists(backup_path):
+        folder = os.path.dirname(backup_path)
+        os.remove(backup_path)
+        os.rmdir(folder)
 # =================================================================== result
 print("\n" + "=" * 60)
 print(f"{len(PASS)} passed, {len(FAIL)} failed")

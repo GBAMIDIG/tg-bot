@@ -1776,9 +1776,11 @@ def _send_backup(chat_id, automatic=False):
             bot.send_document(
                 chat_id,
                 f,
-                caption=("🗄 Automatic daily backup" if automatic else "🗄 Database backup")
-                + "\nSubscription configs inside are encrypted — also keep secret.key safe "
-                "(it is NOT included here); without it they can't be decrypted.",
+                caption=(
+                    "🗄 Automatic full backup" if automatic else "🗄 Full backup"
+                )
+                + "\nEncrypted archive: database, source code, runtime settings, encryption key and session files. "
+                "Restore with restore_backup.py and the original BOT_TOKEN.",
             )
     finally:
         shutil.rmtree(os.path.dirname(path), ignore_errors=True)
