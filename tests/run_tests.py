@@ -566,14 +566,14 @@ def web(path, cookie=None, method="GET", body=None, headers=None):
 check(web("/")[0] == 200 and b"Admin only" in web("/")[2], "the home page is locked without a session")
 check(web("/api/summary")[0] == 401, "API refuses requests without a session")
 check(web("/receipt/1")[0] == 401, "receipts are protected too")
-check(web("/login%st=guess")[0] == 403, "a wrong login token is refused")
+check(web("/login?t=guess")[0] == 403, "a wrong login token is refused")
 mark(); say(ADMIN, "/dashboard")
-link = [w for w in all_text(ADMIN).split() if "/login%st=" in w][0]
+link = [w for w in all_text(ADMIN).split() if "/login?t=" in w][0]
 token = link.split("t=")[1]
-code, hdr, _ = web(f"/login%st={token}")
+code, hdr, _ = web(f"/login?t={token}")
 cookie = hdr["Set-Cookie"].split(";")[0]
 check(code == 302 and "HttpOnly" in hdr["Set-Cookie"], "one-time link logs you in with an HttpOnly cookie")
-check(web(f"/login%st={token}")[0] == 403, "the one-time link can't be reused")
+check(web(f"/login?t={token}")[0] == 403, "the one-time link can't be reused")
 sid_only = cookie
 check(web("/", sid_only)[0] == 200 and b"Admin dashboard" in web("/", sid_only)[2], "dashboard page loads once logged in")
 page = open(os.path.join(ROOT, "dashboard.html"), encoding="utf-8").read()
@@ -627,8 +627,8 @@ check(code == 200 and "sid=" in hdr.get("Set-Cookie", ""), "Mini App endpoint is
 code, _, _ = web("/api/tgauth", method="POST", body=json.dumps({"initData": init_data(ADMIN + 5)}), headers={"Content-Type": "application/json"})
 check(code == 403, "…and refuses everyone else")
 for _ in range(12):
-    web("/login%st=bad")
-check(web("/login%st=bad")[0] == 429, "repeated bad logins get locked out")
+    web("/login?t=bad")
+check(web("/login?t=bad")[0] == 429, "repeated bad logins get locked out")
 srv.shutdown()
 
 # =================================================================== 11
