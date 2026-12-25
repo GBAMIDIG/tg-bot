@@ -259,7 +259,7 @@ def _users_table(title, where="1=1", order="u.created_at DESC", limit=300, note=
         "(SELECT COUNT(*) FROM orders o WHERE o.user_id=u.user_id) orders, "
         "(SELECT COALESCE(SUM(price - COALESCE(refunded_amount,0)),0) FROM orders o WHERE o.user_id=u.user_id "
         "  AND o.status IN ('delivered','refunded')) spent, "
-        "(SELECT COUNT(*) FROM subscriptions s WHERE s.user_id=u.user_id AND s.active=1) subs "
+        "(SELECT COUNT(*) FROM subscriptions s WHERE s.user_id=u.user_id AND s.active=TRUE) subs "
         f"FROM users u WHERE {where} ORDER BY {order} LIMIT {int(limit)}")
     return _table(title, _USER_COLS, [[_user_cell(r["user_id"], r["username"]), r["orders"], r["spent"],
                                        r["subs"], _d(r["created_at"])] for r in rows], note)
@@ -278,12 +278,12 @@ def v_users_top(p):
 
 
 def v_users_flagged(p):
-    return _users_table("Flagged customers", "u.flagged=1")
+    return _users_table("Flagged customers", "u.flagged=TRUE")
 
 
 def v_users_banned(p):
     now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
-    return _users_table("Currently banned", f"u.user_id IN (SELECT user_id FROM bans WHERE active=1 AND until>'{now}')")
+    return _users_table("Currently banned", f"u.user_id IN (SELECT user_id FROM bans WHERE active=TRUE AND until>'{now}')")
 
 
 def v_users_inactive(p):
@@ -333,12 +333,12 @@ def _now_iso():
 
 
 def v_subs_active(p):
-    return _subs_table("Active subscriptions", "s.active=1 AND s.end_date>?", (_now_iso(),))
+    return _subs_table("Active subscriptions", "s.active=TRUE AND s.end_date>?", (_now_iso(),))
 
 
 def v_subs_expiring(p):
     soon = (datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=7)).isoformat()
-    return _subs_table("Expiring in the next 7 days", "s.active=1 AND s.end_date>? AND s.end_date<=?", (_now_iso(), soon))
+    return _subs_table("Expiring in the next 7 days", "s.active=TRUE AND s.end_date>? AND s.end_date<=?", (_now_iso(), soon))
 
 
 def v_subs_expired(p):
@@ -346,12 +346,12 @@ def v_subs_expired(p):
 
 
 def v_subs_manual(p):
-    return _subs_table("Added by hand", "s.manual=1")
+    return _subs_table("Added by hand", "s.manual=TRUE")
 
 
 def v_subs_lowdata(p):
     return _subs_table("Low data (20% or less left, or under 5 GB)",
-                       "s.active=1 AND s.remaining_gb IS NOT NULL AND (s.remaining_gb<5 OR "
+                       "s.active=TRUE AND s.remaining_gb IS NOT NULL AND (s.remaining_gb<5 OR "
                        "(s.total_gb>0 AND s.remaining_gb*1.0/s.total_gb<=0.2))")
 
 
@@ -376,7 +376,7 @@ def v_fin_plan(p):
 
 def v_best_plans(p):
     rows = _q("SELECT p.traffic_gb tg, p.duration_days dd, p.price pr, COUNT(o.id) n FROM plans p "
-              "LEFT JOIN orders o ON o.plan_id=p.id AND o.status IN ('delivered','refunded') WHERE p.active=1 "
+              "LEFT JOIN orders o ON o.plan_id=p.id AND o.status IN ('delivered','refunded') WHERE p.active=TRUE "
               "GROUP BY p.id ORDER BY n DESC")
     return _table("Plans by number of sales", ["Plan", "List price", "Sold"],
                   [[f"{r['tg']} GB / {r['dd']} days", r["pr"], r["n"]] for r in rows])
