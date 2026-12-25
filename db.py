@@ -350,7 +350,7 @@ def create_ban(user_id, reason, until_iso):
 
         row = conn.execute(
             'INSERT INTO bans (user_id, reason, banned_at, "until", active) '
-            "VALUES (%s,%s,%s,%s,1) RETURNING id",
+            "VALUES (%s,%s,%s,%s,TRUE) RETURNING id",
             (user_id, reason, datetime.utcnow().isoformat(), until_iso),
         ).fetchone()
 
@@ -407,7 +407,7 @@ def create_discount(code, percent):
     with get_conn() as conn:
         conn.execute(
             "INSERT INTO discounts (code, percent, active, created_at) "
-            "VALUES (%s, %s, 1, %s) "
+             "VALUES (%s, %s, TRUE, %s) "
             "ON CONFLICT(code) DO UPDATE SET percent=excluded.percent, active=TRUE",
             (code, percent, datetime.utcnow().isoformat()),
         )
@@ -803,7 +803,7 @@ def create_manual_subscription(user_id, sub_name, config_text, end_dt, total_gb)
             "INSERT INTO subscriptions "
             "(user_id, order_id, plan_name, sub_name, config_text, start_date, "
             "end_date, total_gb, remaining_gb, manual) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,1) RETURNING id",
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,TRUE) RETURNING id",
             (
                 user_id,
                 None,
