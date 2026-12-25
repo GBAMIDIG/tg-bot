@@ -22,7 +22,7 @@ source = source.replace("reminded=0", "reminded=FALSE")
 source = source.replace("/login%st=", "/login?t=")
 source = source.replace(
     'tap(u1, "buy_duration_30")',
-    'mark()\\ntap(u1, "menu_buy")\\ncheck("Choose" in txt(last(u1)) or "category" in txt(last(u1)).lower(), "Buy Subscription opens the category menu")\\ncheck(any(s["type"] == "answer_cb" for s in B.bot.sent), "Buy Subscription callback is acknowledged")\\ntap(u1, "buy_duration_30")',
+    'mark()\\ntap(u1, "menu_buy")\\ncheck("What would you like to buy?" in txt(last(u1)), "Buy Subscription opens the category menu")\\ncheck(any(s["type"] == "answer_cb" for s in B.bot.sent), "Buy Subscription callback is acknowledged")\\ntap(u1, "buy_duration_30")',
     1,
 )
 
