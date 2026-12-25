@@ -84,7 +84,7 @@ def upsert_plan(duration_days, traffic_gb, price):
 
         if existing:
             conn.execute(
-                "UPDATE plans SET price=%s, active=1, updated_at=%s WHERE id=%s",
+                "UPDATE plans SET price=%s, active=TRUE, updated_at=%s WHERE id=%s",
                 (price, datetime.utcnow().isoformat(), existing["id"]),
             )
         else:
@@ -98,12 +98,12 @@ def get_active_plans(duration_days=None):
     with get_conn() as conn:
         if duration_days is not None:
             return conn.execute(
-                "SELECT * FROM plans WHERE active=1 AND duration_days=%s ORDER BY traffic_gb ASC",
+                "SELECT * FROM plans WHERE active=TRUE AND duration_days=%s ORDER BY traffic_gb ASC",
                 (duration_days,),
             ).fetchall()
 
         return conn.execute(
-            "SELECT * FROM plans WHERE active=1 ORDER BY duration_days ASC, traffic_gb ASC"
+            "SELECT * FROM plans WHERE active=TRUE ORDER BY duration_days ASC, traffic_gb ASC"
         ).fetchall()
 
 
@@ -112,15 +112,42 @@ def get_plan(plan_id):
         return conn.execute("SELECT * FROM plans WHERE id=%s", (plan_id,)).fetchone()
 
 
+
+def sync_plans(plans):
+    """Atomically upsert the supplied plan list and deactivate plans omitted from it."""
+    seen_keys = set()
+    with get_conn() as conn:
+        for plan in plans:
+            duration_days = int(plan["duration_days"])
+            traffic_gb = plan["traffic_gb"]
+            price = int(plan["price"])
+            conn.execute(
+                "INSERT INTO plans (duration_days, traffic_gb, price, active, updated_at) "
+                "VALUES (%s, %s, %s, TRUE, %s) "
+                "ON CONFLICT (duration_days, traffic_gb) DO UPDATE "
+                "SET price=EXCLUDED.price, active=TRUE, updated_at=EXCLUDED.updated_at",
+                (duration_days, traffic_gb, price, _now().isoformat()),
+            )
+            seen_keys.add((duration_days, traffic_gb))
+
+        current = conn.execute(
+            "SELECT id, duration_days, traffic_gb FROM plans WHERE active=TRUE"
+        ).fetchall()
+        for row in current:
+            if (row["duration_days"], row["traffic_gb"]) not in seen_keys:
+                conn.execute("UPDATE plans SET active=FALSE WHERE id=%s", (row["id"],))
+    return len(seen_keys)
+
+
 def deactivate_missing_plans(seen_keys):
     with get_conn() as conn:
         rows = conn.execute(
-            "SELECT id, duration_days, traffic_gb FROM plans WHERE active=1"
+            "SELECT id, duration_days, traffic_gb FROM plans WHERE active=TRUE"
         ).fetchall()
 
         for row in rows:
             if (row["duration_days"], row["traffic_gb"]) not in seen_keys:
-                conn.execute("UPDATE plans SET active=0 WHERE id=%s", (row["id"],))
+                conn.execute("UPDATE plans SET active=FALSE WHERE id=%s", (row["id"],))
 
 
 # ---------- orders ----------
@@ -247,7 +274,7 @@ def get_subscription_by_order(order_id):
 def get_active_subscriptions(user_id):
     with get_conn() as conn:
         return conn.execute(
-            "SELECT * FROM subscriptions WHERE user_id=%s AND active=1 ORDER BY end_date ASC",
+            "SELECT * FROM subscriptions WHERE user_id=%s AND active=TRUE ORDER BY end_date ASC",
             (user_id,),
         ).fetchall()
 
@@ -293,7 +320,7 @@ def get_stats():
         ).fetchone()["n"]
 
         active_subs = conn.execute(
-            "SELECT COUNT(*) AS n FROM subscriptions WHERE active=1"
+            "SELECT COUNT(*) AS n FROM subscriptions WHERE active=TRUE"
         ).fetchone()["n"]
 
         rating = conn.execute(
@@ -318,7 +345,7 @@ def get_stats():
 def create_ban(user_id, reason, until_iso):
     with get_conn() as conn:
         conn.execute(
-            "UPDATE bans SET active=0 WHERE user_id=%s AND active=1", (user_id,)
+            "UPDATE bans SET active=FALSE WHERE user_id=%s AND active=TRUE", (user_id,)
         )
 
         row = conn.execute(
@@ -333,7 +360,7 @@ def create_ban(user_id, reason, until_iso):
 def get_active_ban(user_id):
     with get_conn() as conn:
         row = conn.execute(
-            'SELECT * FROM bans WHERE user_id=%s AND active=1 '
+            'SELECT * FROM bans WHERE user_id=%s AND active=TRUE '
             'ORDER BY id DESC LIMIT 1',
             (user_id,),
         ).fetchone()
@@ -342,7 +369,7 @@ def get_active_ban(user_id):
             return None
 
         if datetime.fromisoformat(row["until"]) <= datetime.utcnow():
-            conn.execute("UPDATE bans SET active=0 WHERE id=%s", (row["id"],))
+            conn.execute("UPDATE bans SET active=FALSE WHERE id=%s", (row["id"],))
             return None
 
         return row
@@ -358,7 +385,7 @@ def get_ban_count(user_id):
 def unban_user(user_id):
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT id FROM bans WHERE user_id=%s AND active=1 "
+            "SELECT id FROM bans WHERE user_id=%s AND active=TRUE "
             "ORDER BY id DESC LIMIT 1",
             (user_id,),
         ).fetchone()
@@ -367,7 +394,7 @@ def unban_user(user_id):
             return False
 
         conn.execute(
-            "UPDATE bans SET active=0, lifted_at=%s WHERE id=%s",
+            "UPDATE bans SET active=FALSE, lifted_at=%s WHERE id=%s",
             (datetime.utcnow().isoformat(), row["id"]),
         )
         return True
@@ -381,7 +408,7 @@ def create_discount(code, percent):
         conn.execute(
             "INSERT INTO discounts (code, percent, active, created_at) "
             "VALUES (%s, %s, 1, %s) "
-            "ON CONFLICT(code) DO UPDATE SET percent=excluded.percent, active=1",
+            "ON CONFLICT(code) DO UPDATE SET percent=excluded.percent, active=TRUE",
             (code, percent, datetime.utcnow().isoformat()),
         )
 
@@ -389,7 +416,7 @@ def create_discount(code, percent):
 def get_discount(code):
     with get_conn() as conn:
         return conn.execute(
-            "SELECT * FROM discounts WHERE code=%s AND active=1",
+            "SELECT * FROM discounts WHERE code=%s AND active=TRUE",
             (code.strip().upper(),),
         ).fetchone()
 
@@ -397,7 +424,7 @@ def get_discount(code):
 def get_active_discounts():
     with get_conn() as conn:
         return conn.execute(
-            "SELECT * FROM discounts WHERE active=1 ORDER BY code ASC"
+            "SELECT * FROM discounts WHERE active=TRUE ORDER BY code ASC"
         ).fetchall()
 
 
@@ -406,14 +433,14 @@ def deactivate_discount(code):
 
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT code FROM discounts WHERE code=%s AND active=1", (code,)
+            "SELECT code FROM discounts WHERE code=%s AND active=TRUE", (code,)
         ).fetchone()
 
         if not row:
             return False
 
         conn.execute(
-            "UPDATE discounts SET active=0 WHERE code=%s", (row["code"],)
+            "UPDATE discounts SET active=FALSE WHERE code=%s", (row["code"],)
         )
         return True
 
@@ -554,7 +581,7 @@ def apply_renewal(order_id):
 
         conn.execute(
             "UPDATE subscriptions SET end_date=%s, "
-            "extra_gb=COALESCE(extra_gb,0)+%s, active=1, reminded=0, "
+            "extra_gb=COALESCE(extra_gb,0)+%s, active=TRUE, reminded=FALSE, "
             "total_gb=CASE WHEN total_gb IS NULL THEN NULL ELSE total_gb+%s END, "
             "remaining_gb=CASE WHEN remaining_gb IS NULL THEN NULL ELSE remaining_gb+%s END "
             "WHERE id=%s",
@@ -677,7 +704,7 @@ def count_recent_declines(user_id, days):
 def set_user_flag(user_id, reason):
     with get_conn() as conn:
         conn.execute(
-            "UPDATE users SET flagged=1, flag_reason=%s WHERE user_id=%s",
+            "UPDATE users SET flagged=TRUE, flag_reason=%s WHERE user_id=%s",
             (reason, user_id),
         )
 
@@ -685,8 +712,8 @@ def set_user_flag(user_id, reason):
 def clear_user_flag(user_id):
     with get_conn() as conn:
         cur = conn.execute(
-            "UPDATE users SET flagged=0, flag_reason=NULL "
-            "WHERE user_id=%s AND flagged=1",
+            "UPDATE users SET flagged=FALSE, flag_reason=NULL "
+            "WHERE user_id=%s AND flagged=TRUE",
             (user_id,),
         )
         return cur.rowcount > 0
@@ -696,7 +723,7 @@ def conn_subs(user_id):
     with get_conn() as conn:
         return conn.execute(
             "SELECT id, sub_name, end_date, total_gb, remaining_gb, manual, order_id "
-            "FROM subscriptions WHERE user_id=%s AND active=1 ORDER BY id",
+            "FROM subscriptions WHERE user_id=%s AND active=TRUE ORDER BY id",
             (user_id,),
         ).fetchall()
 
@@ -732,7 +759,7 @@ def get_user_profile(user_id):
         )["s"]
 
         prof["active_subs"] = q(
-            "SELECT COUNT(*) AS n FROM subscriptions WHERE user_id=%s AND active=1",
+            "SELECT COUNT(*) AS n FROM subscriptions WHERE user_id=%s AND active=TRUE",
             user_id,
         )["n"]
 
@@ -755,13 +782,13 @@ def get_user_profile(user_id):
             dict(r)
             for r in conn.execute(
                 "SELECT id, sub_name, end_date, total_gb, remaining_gb, manual, order_id "
-                "FROM subscriptions WHERE user_id=%s AND active=1 ORDER BY id",
+                "FROM subscriptions WHERE user_id=%s AND active=TRUE ORDER BY id",
                 (user_id,),
             ).fetchall()
         ]
 
         prof["active_ban"] = conn.execute(
-            'SELECT * FROM bans WHERE user_id=%s AND active=1 '
+            'SELECT * FROM bans WHERE user_id=%s AND active=TRUE '
             'ORDER BY id DESC LIMIT 1',
             (user_id,),
         ).fetchone()
@@ -797,7 +824,7 @@ def set_subscription_usage(sub_id, remaining_gb):
     with get_conn() as conn:
         cur = conn.execute(
             "UPDATE subscriptions SET remaining_gb=%s, remaining_updated_at=%s "
-            "WHERE id=%s AND active=1",
+            "WHERE id=%s AND active=TRUE",
             (remaining_gb, _now().isoformat(), sub_id),
         )
 
@@ -818,7 +845,7 @@ def get_subscriptions_expiring(days):
     with get_conn() as conn:
         return conn.execute(
             "SELECT * FROM subscriptions "
-            "WHERE active=1 AND reminded=0 AND end_date > %s AND end_date <= %s",
+            "WHERE active=TRUE AND reminded=FALSE AND end_date > %s AND end_date <= %s",
             (now.isoformat(), limit),
         ).fetchall()
 
@@ -826,6 +853,6 @@ def get_subscriptions_expiring(days):
 def mark_subscription_reminded(sub_id):
     with get_conn() as conn:
         conn.execute(
-            "UPDATE subscriptions SET reminded=1 WHERE id=%s",
+            "UPDATE subscriptions SET reminded=TRUE WHERE id=%s",
             (sub_id,),
         )
