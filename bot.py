@@ -387,6 +387,7 @@ def get_link(call):
 # ---------------- Buy flow: category -> tier list -> plan detail -> name -> pay ----------------
 @bot.callback_query_handler(func=lambda c: c.data == "menu_buy")
 def buy(call):
+    bot.answer_callback_query(call.id)
     lang = get_lang(call.from_user.id)
     bot.edit_message_text(
         t("choose_category", lang),
@@ -409,6 +410,7 @@ def buy_custom(call):
 
 @bot.callback_query_handler(func=lambda c: c.data.startswith("buy_duration_"))
 def buy_duration(call):
+    bot.answer_callback_query(call.id)
     lang = get_lang(call.from_user.id)
     duration_days = int(call.data.split("_")[2])
     plans = db.get_active_plans(duration_days=duration_days)
@@ -1525,15 +1527,16 @@ def updateplans_receive(message):
         )
         return
 
-    seen_keys = set()
     lines = ["✅ Synced plans:"]
-    for p in plans:
-        db.upsert_plan(p["duration_days"], p["traffic_gb"], p["price"])
-        seen_keys.add((p["duration_days"], p["traffic_gb"]))
-        lines.append(f"• {duration_label(p['duration_days'], 'en')} — {p['traffic_gb']}GB — {p['price']}")
-    db.deactivate_missing_plans(seen_keys)
+    try:
+        db.sync_plans(plans)
+        for p in plans:
+            lines.append(f"• {duration_label(p['duration_days'], 'en')} — {p['traffic_gb']}GB — {p['price']}")
+    except Exception as e:
+        print("plan sync error:", repr(e))
+        bot.reply_to(message, f"❌ Plan sync failed ({type(e).__name__}). No changes were committed; check the server logs.")
+        return
     bot.reply_to(message, "\n".join(lines))
-
 
 # =====================================================================
 #                      ADMIN TOOLS (newer features)
