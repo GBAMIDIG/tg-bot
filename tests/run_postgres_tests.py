@@ -19,6 +19,12 @@ source = source.replace(
 )
 source = source.replace('    "DB_PATH": os.path.join(TMP, "test.db"),\n', "")
 source = source.replace("reminded=0", "reminded=FALSE")
+source = source.replace("/login%st=", "/login?t=")
+source = source.replace(
+    'tap(u1, "buy_duration_30")',
+    'mark()\\ntap(u1, "menu_buy")\\ncheck("Choose" in txt(last(u1)) or "category" in txt(last(u1)).lower(), "Buy Subscription opens the category menu")\\ncheck(any(s["type"] == "answer_cb" for s in B.bot.sent), "Buy Subscription callback is acknowledged")\\ntap(u1, "buy_duration_30")',
+    1,
+)
 
 # Create the same PostgreSQL schema used in production before running flows.
 anchor = "db.init_db()\ndb.set_setting(\"hours_enabled\", \"0\")"
