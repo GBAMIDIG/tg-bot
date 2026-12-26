@@ -29,6 +29,7 @@ def get_conn():
         keepalives_interval=10,
         keepalives_count=3,
         application_name="gvpn-bot",
+        prepare_threshold=None,
     )
 
 
