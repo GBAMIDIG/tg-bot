@@ -57,11 +57,6 @@ os.remove(backup_path)
 os.rmdir(os.path.dirname(backup_path))
 
 """
-result_marker = "# =================================================================== result"
-if result_marker not in source:
-    raise SystemExit("Could not locate test result section")
-source = source.replace(result_marker, backup_checks + result_marker, 1)
-
 # The old SQLite migration test is no longer relevant after the PostgreSQL cutover.
 start = source.index('# =================================================================== 11')
 end = source.index('# =================================================================== result', start)
@@ -77,5 +72,10 @@ check(db.get_stats()["total_orders"] >= 0, "PostgreSQL aggregate queries execute
 
 """
 source = source[:start] + pg_checks + source[end:]
+
+result_marker = "# =================================================================== result"
+if result_marker not in source:
+    raise SystemExit("Could not locate test result section")
+source = source.replace(result_marker, backup_checks + result_marker, 1)
 
 exec(compile(source, LEGACY, "exec"), {"__file__": LEGACY, "__name__": "__main__"})
