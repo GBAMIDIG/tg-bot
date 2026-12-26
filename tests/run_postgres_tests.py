@@ -20,6 +20,7 @@ source = source.replace(
 source = source.replace('    "DB_PATH": os.path.join(TMP, "test.db"),\n', "")
 source = source.replace("reminded=0", "reminded=FALSE")
 source = source.replace("/login%st=", "/login?t=")
+source = source.replace('params = {"order": f"%sid={oid_base}", "user": f"%sid={ur}"}', 'params = {"order": f"?id={oid_base}", "user": f"?id={ur}"}')
 source = source.replace(
     'tap(u1, "buy_duration_30")',
     'mark()\ntap(u1, "menu_buy")\ncheck("What would you like to buy?" in txt(last(u1)), "Buy Subscription opens the category menu")\ncheck(any(s["type"] == "answer_cb" for s in B.bot.sent), "Buy Subscription callback is acknowledged")\ntap(u1, "buy_duration_30")',
