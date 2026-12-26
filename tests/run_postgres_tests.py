@@ -41,6 +41,27 @@ if anchor not in source:
     raise SystemExit("Could not locate test database bootstrap")
 source = source.replace(anchor, bootstrap, 1)
 
+# Exercise the scheduled-backup decision and a real PostgreSQL backup archive.
+backup_checks = """
+# Backup regression checks
+check(backup_mod.backup_due(B.datetime(2026, 1, 1, 3, 0), 3, None), "automatic backup becomes due at 03:00")
+check(not backup_mod.backup_due(B.datetime(2026, 1, 1, 2, 59), 3, None), "automatic backup is not early")
+check(not backup_mod.backup_due(B.datetime(2026, 1, 1, 3, 0), 3, "2026-01-01"), "automatic backup runs only once per day")
+backup_path = backup_mod.make_backup_zip(os.environ["DATABASE_URL"])
+with zipfile.ZipFile(backup_path) as archive:
+    names = archive.namelist()
+    payload = archive.read(names[0]).decode("utf-8") if names else ""
+    check(len(names) == 1 and names[0].endswith(".sql"), "PostgreSQL backup creates one SQL archive")
+    check("-- TABLE: users" in payload and "INSERT INTO \\"users\\"" in payload, "PostgreSQL backup contains user data")
+os.remove(backup_path)
+os.rmdir(os.path.dirname(backup_path))
+
+"""
+result_marker = "# =================================================================== result"
+if result_marker not in source:
+    raise SystemExit("Could not locate test result section")
+source = source.replace(result_marker, backup_checks + result_marker, 1)
+
 # The old SQLite migration test is no longer relevant after the PostgreSQL cutover.
 start = source.index('# =================================================================== 11')
 end = source.index('# =================================================================== result', start)
