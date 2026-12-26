@@ -43,6 +43,20 @@ source = source.replace(anchor, bootstrap, 1)
 
 # Exercise the scheduled-backup decision and a real PostgreSQL backup archive.
 backup_checks = """
+# Repeated plan sync regression: Supavisor transaction pooling must not
+# reuse named prepared statements across backend connections.
+_active = db.get_active_plans()
+_sync_payload = [
+    {"duration_days": int(p["duration_days"]), "traffic_gb": p["traffic_gb"], "price": int(p["price"])}
+    for p in _active
+]
+_sync_payload.append({"duration_days": 9999, "traffic_gb": 9999, "price": 1})
+_sync_count_1 = db.sync_plans(_sync_payload)
+_sync_count_2 = db.sync_plans(_sync_payload)
+check(_sync_count_1 == _sync_count_2 == len(_sync_payload), "repeated plan sync works without prepared-statement collisions")
+with db.get_conn() as _cleanup_conn:
+    _cleanup_conn.execute("DELETE FROM plans WHERE duration_days=9999 AND traffic_gb=9999")
+
 # Backup regression checks
 check(backup_mod.backup_due(B.datetime(2026, 1, 1, 3, 0), 3, None), "automatic backup becomes due at 03:00")
 check(not backup_mod.backup_due(B.datetime(2026, 1, 1, 2, 59), 3, None), "automatic backup is not early")
